@@ -566,6 +566,16 @@
   }
 
   // ---------- events ----------
+  // Two-tap confirmation (browser confirm() dialogs are blocked in some embeds).
+  function armed(el, label) {
+    if (el.dataset.armed) return true;
+    const orig = el.textContent;
+    el.dataset.armed = "1";
+    el.textContent = label;
+    setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = orig; } }, 3000);
+    return false;
+  }
+
   const actions = {
     home: () => setPhase("home"),
     menu: () => setPhase("home"),
@@ -577,8 +587,8 @@
         return setPhase(state.deck.length ? "handoff" : state.round >= 2 ? "gameOver" : "roundEnd");
       }
     },
-    newGame: () => {
-      if ((state.cards.length || state.draft) && !confirm("Start a new game? The current game will be lost.")) return;
+    newGame: (el) => {
+      if ((state.cards.length || state.draft) && !armed(el, "Tap again: current game will be lost")) return;
       state = freshState(state);
       setPhase("setup");
     },
@@ -620,7 +630,7 @@
     gotIt: () => gotIt(),
     skipCard: () => skipCard(),
     pause: () => togglePause(),
-    endTurnEarly: () => { if (confirm("End this turn now?")) endTurn("time"); },
+    endTurnEarly: (el) => { if (armed(el, "Tap again to end turn")) endTurn("time"); },
     toggleUndo: (el) => {
       const tr = state.turn; const id = +el.dataset.id;
       const k = tr.undone.indexOf(id);
@@ -648,7 +658,10 @@
     if (!value) return;
     if (form.dataset.addPlayer != null) {
       const all = state.teams.flatMap((t) => t.players.map((p) => p.toLowerCase()));
-      if (all.includes(value.toLowerCase())) { alert("That name is already taken."); return; }
+      if (all.includes(value.toLowerCase())) {
+        input.value = ""; input.placeholder = `"${value}" is already playing`; input.focus();
+        return;
+      }
       state.teams[+form.dataset.addPlayer].players.push(value);
       save(); render();
       const again = $app.querySelector(`[data-add-player="${form.dataset.addPlayer}"] input`);
@@ -689,5 +702,12 @@
     if (document.visibilityState === "visible" && state.phase === "turn") keepAwake(true);
   });
 
-  render();
+  // Keep the game across a page reload in hosts that provide hot state.
+  const hot = window.claude && window.claude.hot;
+  if (hot) {
+    hot.snapshot(() => state);
+    hot.ready((data) => { if (data && data.phase && data.settings) { state = data; save(); } render(); });
+  } else {
+    render();
+  }
 })();
