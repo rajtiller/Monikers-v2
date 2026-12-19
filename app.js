@@ -696,7 +696,7 @@
   if (state.phase === "turn" && state.turn && !state.turn.paused) {
     state.turn.remaining = timeLeft();
     state.turn.paused = state.turn.remaining > 0;
-    if (!state.turn.paused) { state.phase = "turn"; }
+    save();
   }
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && state.phase === "turn") keepAwake(true);
