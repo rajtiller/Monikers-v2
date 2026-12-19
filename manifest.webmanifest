@@ -1,0 +1,9 @@
+{
+  "name": "Monikers",
+  "short_name": "Monikers",
+  "description": "Pass-and-play Monikers / Fishbowl party game",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#14121f",
+  "theme_color": "#14121f"
+}
