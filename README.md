@@ -18,3 +18,16 @@ Game state is saved in `localStorage`, so a refresh or a locked phone loses noth
 Open `index.html` in a browser, or serve the folder with any static host (for example `python3 -m http.server`). On a phone, use "Add to Home Screen" for a full-screen app.
 
 Files: `index.html`, `style.css`, `app.js` (game logic), `words.js` (built-in card bank, easy to edit).
+
+## Deploy to Netlify (when you're ready)
+The site is static and `netlify.toml` is already set up (publish directory `.`, no build command). Either way takes about a minute:
+
+- **From the Netlify dashboard:** Add new site → Import an existing project → pick this repo. Leave the build command empty and the publish directory as `.`. Every push to `main` then redeploys.
+- **From your computer with the CLI:**
+  ```sh
+  npm install -g netlify-cli
+  netlify login
+  cd Monikers-v2
+  netlify deploy --prod   # first run asks you to create or link a site
+  ```
+- **No account setup at all:** drag the project folder onto https://app.netlify.com/drop.

@@ -1,0 +1,16 @@
+# Netlify config: a plain static site, no build step.
+# Activate by linking this repo in Netlify, or run `netlify deploy --prod` from this folder.
+[build]
+  publish = "."
+  command = ""
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
