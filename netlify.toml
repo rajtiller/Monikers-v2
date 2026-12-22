@@ -1,8 +1,13 @@
-# Netlify config: a plain static site, no build step.
-# Activate by linking this repo in Netlify, or run `netlify deploy --prod` from this folder.
+# Netlify config: static site in public/ plus one function (netlify/functions/room.mjs)
+# that lets players join from their own phones. No build step.
+# Deploy from this folder with:  npm install && netlify deploy --prod
 [build]
-  publish = "."
+  publish = "public"
   command = ""
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
 
 [[headers]]
   for = "/*"

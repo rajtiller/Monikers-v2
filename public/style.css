@@ -194,3 +194,14 @@ tfoot td { font-weight: 900; border-bottom: 0; }
 .winner { font-size: 2.4rem; font-weight: 900; color: var(--team, var(--accent)); }
 .flash-good { animation: flashg 0.25s; }
 @keyframes flashg { from { box-shadow: 0 0 0 6px var(--good); } }
+
+/* Phone-join room */
+.room-head { display: flex; gap: 14px; align-items: center; justify-content: space-between; }
+.room-code { font-size: 3rem; font-weight: 900; letter-spacing: 0.12em; color: var(--accent); line-height: 1.1; }
+.qr { flex-shrink: 0; background: #fff; border-radius: 12px; padding: 8px; line-height: 0; }
+.qr:empty { display: none; }
+.qr svg { display: block; width: 132px; height: 132px; }
+.error { color: var(--bad); font-weight: 600; }
+.chip .chip-name { padding: 0; color: var(--text); font-weight: 600; font-size: inherit; }
+a.ghost { color: var(--muted); text-decoration: underline; padding: 8px; }
+#join-code { text-transform: uppercase; letter-spacing: 0.15em; font-weight: 700; }
