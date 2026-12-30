@@ -241,7 +241,16 @@ test("expired room code becomes free again with no leftover data", async () => {
   });
 });
 
-test("closing a room deletes all its data and frees the code immediately", async () => {
+// The first room code picked is `code`; later picks are random as usual.
+async function withForcedCodes([code], fn) {
+  const random = Math.random;
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const queue = [...code].map((ch) => (letters.indexOf(ch) + 0.5) / letters.length);
+  Math.random = () => (queue.length ? queue.shift() : random());
+  try { return await fn(); } finally { Math.random = random; }
+}
+
+test("closing a room deletes its data and rests the code before reuse", async () => {
   const store = memoryStore();
   const created = await call(store, { action: "create" });
   const { code, hostKey } = created.data;
@@ -254,10 +263,24 @@ test("closing a room deletes all its data and frees the code immediately", async
   assert.equal(closed.status, 200);
 
   const { blobs } = await store.list({ prefix: `${code}/` });
-  assert.deepEqual(blobs, []);
+  assert.deepEqual(blobs.map((b) => b.key), [`${code}/meta`]);
 
   const lobby = await call(store, { action: "lobby", code });
   assert.equal(lobby.status, 404);
+
+  await withForcedCodes([code], async () => {
+    // A late join from the old room lands while the code is resting.
+    await store.setJSON(`${code}/p/late`, { id: "late", name: "Late", joined: 1 });
+    const early = await call(store, { action: "create" });
+    assert.notEqual(early.data.code, code);
+  });
+  const meta = await store.get(`${code}/meta`, { type: "json" });
+  await store.setJSON(`${code}/meta`, { ...meta, closed: Date.now() - 3 * 60 * 1000 });
+  await withForcedCodes([code], async () => {
+    const reused = await call(store, { action: "create" });
+    assert.equal(reused.data.code, code);
+    assert.deepEqual((await store.list({ prefix: `${code}/p/` })).blobs, []);
+  });
 });
 
 test("create finds the last non-blocked code and returns 503 when full", async () => {

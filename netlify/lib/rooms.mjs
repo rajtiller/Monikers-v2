@@ -36,6 +36,7 @@ const codeHint = () => {
 const MAX_RANDOM_ATTEMPTS = 25;
 const MAX_EXHAUSTIVE_SPACE = 20_000;
 const ROOM_TTL_MS = 1000 * 60 * 60 * 24; // rooms are ignored after a day
+const CLOSED_CODE_REST_MS = 1000 * 60 * 2; // a closed room keeps its code this long, so late requests can't reach a new room
 const RECLAIM_LOCK_MS = 1000 * 30; // ignore a reclaim lock if a creator likely crashed
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -63,6 +64,8 @@ const isValidCode = (c) => CODE_VALID_RE.test(c);
 const isAllowedCode = (c) => isValidCode(c) && !BLOCKED_CODES.has(c);
 const isRoomInUse = (meta, now = Date.now()) =>
   Boolean(meta && meta.status !== "closed" && now - meta.created < ROOM_TTL_MS);
+const isResting = (meta, now = Date.now()) =>
+  Boolean(meta && meta.status === "closed" && now - (meta.closed ?? 0) < CLOSED_CODE_REST_MS);
 const cleanText = (s, max) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const clampInt = (v, lo, hi, dflt) => {
   const n = parseInt(v, 10);
@@ -132,7 +135,7 @@ async function tryClaimCode(store, code, input) {
     const retry = await store.setJSON(metaKey, meta, { onlyIfNew: true });
     return retry.modified ? meta : null;
   }
-  if (isRoomInUse(existing, now)) return null;
+  if (isRoomInUse(existing, now) || isResting(existing, now)) return null;
 
   // Serialize reclaiming an expired/closed room so creators never wipe each other's new room.
   const lockKey = `_reclaim/${code}`;
@@ -146,7 +149,7 @@ async function tryClaimCode(store, code, input) {
   }
   try {
     const current = await store.get(metaKey, { type: "json" });
-    if (current && isRoomInUse(current, Date.now())) return null;
+    if (current && (isRoomInUse(current) || isResting(current))) return null;
     await deleteRoomData(store, code);
     const reclaim = await store.setJSON(metaKey, meta, { onlyIfNew: true });
     return reclaim.modified ? meta : null;
@@ -293,7 +296,10 @@ export async function handle(req, store) {
 
     case "close": {
       if (input.hostKey !== meta.hostKey) return fail(403, "Only the host device can close the game");
-      await deleteRoomData(store, code);
+      // Anything written after this is removed when the code is reused.
+      await store.setJSON(`${code}/meta`, { ...meta, status: "closed", closed: Date.now() });
+      const old = await listAllBlobs(store, { prefix: `${code}/` });
+      await Promise.all(old.filter((b) => b.key !== `${code}/meta`).map((b) => store.delete(b.key)));
       return json({ ok: true });
     }
 
