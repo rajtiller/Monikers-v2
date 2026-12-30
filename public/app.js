@@ -28,6 +28,27 @@
   ];
   const DEFAULT_SETTINGS = { dealt: 10, keep: 5, seconds: 60, skips: true };
   const MIN_CARRYOVER = 5; // seconds left over that carry into the next round
+  const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // 24 letters, A-Z without I and O
+  const CODE_LENGTH = 3;
+  const CODE_UPPER = CODE_CHARS === CODE_CHARS.toUpperCase();
+  const CODE_NUMERIC = /^[0-9]+$/.test(CODE_CHARS);
+  const CODE_LABEL = CODE_NUMERIC ? "numbers" : "letters";
+  const CODE_MISSING_LETTERS = CODE_UPPER && !CODE_NUMERIC
+    ? [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].filter((ch) => !CODE_CHARS.includes(ch))
+    : [];
+  const CODE_VALID_RE = new RegExp(`^[${CODE_CHARS.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}]{${CODE_LENGTH}}$`);
+  const normalizeCode = (c) => {
+    const raw = String(c ?? "").replace(/\s+/g, "");
+    return CODE_UPPER ? raw.toUpperCase() : raw;
+  };
+  const isValidCode = (c) => CODE_VALID_RE.test(c);
+  const codeHint = () => {
+    const detail = CODE_MISSING_LETTERS.length
+      ? ` (no ${CODE_MISSING_LETTERS.length <= 2 ? CODE_MISSING_LETTERS.join(" or ") : CODE_MISSING_LETTERS.join(", ")})`
+      : "";
+    return `Room codes are ${CODE_LENGTH} ${CODE_LABEL}${detail}.`;
+  };
+  let joinError = "";
 
   // ---------- state ----------
   let state = load() || freshState();
@@ -125,7 +146,11 @@
     return data;
   }
   let onlineAvailable = false;
-  const joinUrl = (code) => `${location.origin}${location.pathname}?room=${code}`;
+  const joinUrl = (code) => {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set("room", code);
+    return url.toString();
+  };
 
   const teamCls = (i) => `team-${i % 4}`;
   const teamName = (i) => esc(state.teams[i].name || `Team ${i + 1}`);
@@ -220,9 +245,10 @@
         <button class="${inProgress ? "" : "primary big"}" data-action="newGame">New game</button>
         ${onlineAvailable ? `
         <form class="row" data-join-code>
-          <input type="text" id="join-code" placeholder="Room code" maxlength="4" autocapitalize="characters" autocomplete="off" aria-label="Room code">
+          <input type="text" id="join-code" placeholder="Room code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Room code">
           <button type="submit" style="flex:0">Join on this phone</button>
-        </form>` : ""}
+        </form>
+        ${joinError ? `<p class="small error center" role="alert">${esc(joinError)}</p>` : ""}` : ""}
         <button class="ghost" data-action="howTo">How to play</button>
       </div>
       <div id="howto" class="panel" hidden>
@@ -796,8 +822,8 @@
   // ---------- player phone (joined with ?room=CODE) ----------
   const PLAYER_KEY = "monikers-v2-player";
   const roomParam = new URLSearchParams(location.search).get("room");
-  const playerMode = roomParam ? roomParam.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) : null;
-  let me = null; // {code, playerId, name, room, hand, selected, view, error, busy}
+  const playerMode = roomParam != null && roomParam.trim() !== "" ? normalizeCode(roomParam) : null;
+  let me = null; // {code, playerId, name, room, hand, selected, view, error, busy, invalidCode}
   let playerTimer = null;
 
   function saveMe() { try { localStorage.setItem(PLAYER_KEY, JSON.stringify(me)); } catch (e) { /* ignore */ } }
@@ -807,12 +833,18 @@
 
   async function bootPlayer() {
     const stored = loadMe();
-    me = { code: playerMode, playerId: null, name: "", room: null, hand: [], selected: [], view: "loading", error: null };
+    me = { code: playerMode, playerId: null, name: "", room: null, hand: [], selected: [], view: "loading", error: null, invalidCode: false };
+    if (!isValidCode(playerMode)) {
+      me.invalidCode = true;
+      me.view = "join";
+      me.error = `"${playerMode}" isn't a valid room code. ${codeHint()}`;
+      return render();
+    }
     render();
     if (stored && stored.code === playerMode && stored.playerId) {
       try {
         const data = await api({ action: "me", code: playerMode, playerId: stored.playerId });
-        me = { ...stored, room: data.room, error: null };
+        me = { ...stored, room: data.room, error: null, invalidCode: false };
         if (!me.hand || !me.hand.length) me.hand = handFor(data.room.seed, data.player.hand, data.room.dealt);
         if (Array.isArray(data.player.picks)) me.selected = data.player.picks.map((p) => me.hand.indexOf(p)).filter((i) => i >= 0);
         return setMe(data.room.status !== "lobby" ? "started" : Array.isArray(data.player.picks) ? "waiting" : "pick");
@@ -826,7 +858,7 @@
       setMe("join");
     } catch (e) {
       me.view = "join";
-      me.error = e.status === 404 ? `There's no game with code ${playerMode}. Check the code with the host.` : e.message;
+      me.error = e.status === 404 ? `No game found with code ${playerMode}. It may be wrong or expired — check with the host.` : e.message;
       render();
     }
   }
@@ -849,11 +881,12 @@
         <p class="muted">You'll pick your cards in secret on this phone. The game itself happens on the host's device.</p>
       </div>
       ${pvError()}
+      ${me.invalidCode ? "" : `
       <form class="stack" data-player-join>
         <input type="text" id="p-name" placeholder="Your name" maxlength="20" autocomplete="given-name" value="${esc(me.name || "")}" autofocus>
         <button type="submit" class="primary big" ${me.busy ? "disabled" : ""}>${me.busy ? "Joining…" : "Join"}</button>
-      </form>
-      <a class="ghost center small" href="${esc(location.pathname)}">Not playing? Go to Monikers</a>`;
+      </form>`}
+      <a class="ghost center small" href="${esc(location.pathname)}">${me.invalidCode ? "Go to Monikers" : "Not playing? Go to Monikers"}</a>`;
   }
   function pvPick() {
     const keep = me.room.keep;
@@ -913,7 +946,16 @@
           me.error = "The host removed you from the game. You can join again.";
           saveMe(); render();
         }
-      } catch (e) { /* keep trying quietly */ }
+      } catch (e) {
+        if (e.status !== 404 || !me.playerId) return; // connection trouble: keep trying quietly
+        // The host closed the room (or it expired), and its code may soon belong to another room.
+        stopPlayerPolling();
+        me.playerId = null;
+        me.invalidCode = true;
+        me.view = "join";
+        me.error = "This room was closed. Ask the host for a new code.";
+        saveMe(); render();
+      }
     }, 3000);
   }
   function stopPlayerPolling() { if (playerTimer) { clearInterval(playerTimer); playerTimer = null; } }
@@ -981,7 +1023,7 @@
   }
 
   const actions = {
-    home: () => setPhase("home"),
+    home: () => { joinError = ""; setPhase("home"); },
     menu: () => setPhase("home"),
     resume: () => {
       if (state.phase === "home") {
@@ -993,6 +1035,7 @@
     },
     newGame: (el) => {
       if ((state.cards.length || state.draft) && !armed(el, "Tap again: current game will be lost")) return;
+      joinError = "";
       state = freshState(state);
       setPhase("setup");
     },
@@ -1090,6 +1133,22 @@
     if (fn) fn(el);
   });
 
+  $app.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el.id !== "join-code") return;
+    const pos = el.selectionStart;
+    const before = el.value.slice(0, pos == null ? el.value.length : pos).replace(/\s+/g, "").length;
+    const stripped = el.value.replace(/\s+/g, "");
+    if (stripped !== el.value) {
+      el.value = stripped;
+      try { el.setSelectionRange(before, before); } catch (err) { /* ignore */ }
+    }
+    if (joinError) {
+      joinError = "";
+      render({ preserve: true });
+    }
+  });
+
   $app.addEventListener("submit", (e) => {
     e.preventDefault();
     const form = e.target;
@@ -1097,9 +1156,16 @@
     const value = input.value.trim();
     if (!value) return;
     if (form.dataset.joinCode != null) {
-      const code = value.toUpperCase().replace(/[^A-Z]/g, "");
-      if (code.length === 4) location.href = joinUrl(code);
-      else { input.value = ""; input.placeholder = "Codes are 4 letters"; }
+      const code = normalizeCode(value);
+      if (isValidCode(code)) {
+        joinError = "";
+        location.href = joinUrl(code);
+      } else {
+        joinError = codeHint();
+        render({ preserve: true });
+        const el = document.getElementById("join-code");
+        if (el) el.focus();
+      }
     } else if (form.dataset.playerJoin != null) {
       playerJoin(value);
     } else if (form.dataset.playerCustom != null) {

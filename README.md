@@ -5,7 +5,7 @@ A Monikers / Fishbowl party game for phones and computers. One device runs the g
 ## How it plays
 1. **Setup:** name the teams (2–4) and pick the settings (cards dealt, cards kept, seconds per turn, skipping on or off).
 2. **Pick cards:** each player privately sees 10 dealt cards (by default), keeps 5, and can write their own. All the picks go into the bowl. There are two ways to pick:
-   - **On their own phones:** tap **Open a room** on the host device. Players scan the QR code or go to the site and enter the 4-letter code. They appear on the teams as they join (tap a name to move it to another team), pick in secret, and the host starts once everyone is ready.
+   - **On their own phones:** tap **Open a room** on the host device. Players scan the QR code or go to the site and enter the 3-letter code. They appear on the teams as they join (tap a name to move it to another team), pick in secret, and the host starts once everyone is ready.
    - **On the host device:** add players by name and pass the device around. You can mix both, so friends without a phone pick on the host device.
 3. **Rounds:** the same cards are used in all three rounds.
    - Round 1, Describe: say anything except the words on the card.
